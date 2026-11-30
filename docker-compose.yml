@@ -1,0 +1,96 @@
+# ============================================================
+# free-image-openai Docker Compose 编排文件
+# 镜像：yvtou/free-image-openai:0.0.1（本地构建，也可推送 Docker Hub 后复用）
+# 使用：修改 .env -> docker compose up -d
+# ============================================================
+
+services:
+  free-image-openai:
+    # 容器在宿主机上的名称
+    container_name: free-image-openai
+
+    # 本地构建镜像；如果镜像已存在则直接复用
+    image: yvtou/free-image-openai:0.0.1
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    # 容器退出后自动重启
+    restart: unless-stopped
+
+    # 端口映射：宿主机端口(可用 .env 的 PORT 修改) : 容器内固定 5050
+    ports:
+      - '${PORT:-5050}:5050'
+
+    # 运行环境变量：${变量:-默认值} 表示 .env 未设置时使用默认值
+    environment:
+      # 鉴权密钥：调用接口时使用 Authorization: Bearer <此密钥>
+      API_KEY: ${API_KEY:?请在 .env 中设置 API_KEY}
+
+      # 对外暴露的模型 ID 列表：逗号分隔
+      IMAGE_MODELS: ${IMAGE_MODELS:-auto,pollinations,a0dev}
+
+      # 容器内部监听端口（固定 5050，与上面的端口映射保持一致）
+      PORT: '5050'
+
+      # 默认上游：auto / pollinations / a0dev
+      DEFAULT_PROVIDER: ${DEFAULT_PROVIDER:-auto}
+
+      # 默认图片尺寸：宽x高
+      DEFAULT_SIZE: ${DEFAULT_SIZE:-1024x1024}
+
+      # 默认返回方式：url / b64_json
+      DEFAULT_RESPONSE_FORMAT: ${DEFAULT_RESPONSE_FORMAT:-b64_json}
+
+      # 默认输出格式：png / jpeg / webp
+      DEFAULT_OUTPUT_FORMAT: ${DEFAULT_OUTPUT_FORMAT:-png}
+
+      # 是否强制鉴权：True=必须带 API_KEY，False=允许匿名调用
+      REQUIRE_API_KEY: ${REQUIRE_API_KEY:-True}
+
+      # 是否生成后缩放到请求尺寸
+      RESIZE_TO_REQUESTED: ${RESIZE_TO_REQUESTED:-True}
+
+      # 是否清洗提示词
+      PROMPT_CLEANING: ${PROMPT_CLEANING:-True}
+
+      # 是否输出详细错误日志
+      DETAILED_ERROR_LOGGING: ${DETAILED_ERROR_LOGGING:-True}
+
+      # 上游瞬态失败(402/429/503/超时)的重试次数
+      IMAGE_RETRY_ATTEMPTS: ${IMAGE_RETRY_ATTEMPTS:-2}
+
+      # 重试退避基数（秒）
+      IMAGE_RETRY_BASE_DELAY: ${IMAGE_RETRY_BASE_DELAY:-1.0}
+
+      # 上游请求超时秒数
+      IMAGE_UPSTREAM_TIMEOUT: ${IMAGE_UPSTREAM_TIMEOUT:-120}
+
+      # Pollinations 免费版每个 IP 两次调用的最小间隔（秒）
+      POLLINATIONS_MIN_INTERVAL: ${POLLINATIONS_MIN_INTERVAL:-45}
+
+      # 每秒允许的生成请求数：0 = 不限速
+      IMAGE_RATE_LIMIT: ${IMAGE_RATE_LIMIT:-1}
+
+      # 令牌桶突发容量
+      IMAGE_RATE_BURST: ${IMAGE_RATE_BURST:-2}
+
+      # 最多排队等待的请求数：超出立即返回 429
+      IMAGE_MAX_QUEUE: ${IMAGE_MAX_QUEUE:-10}
+
+      # 排队等待令牌的最长秒数：超时返回 429
+      IMAGE_QUEUE_TIMEOUT: ${IMAGE_QUEUE_TIMEOUT:-30}
+
+      # 连续失败多少次后熔断：0 = 关闭熔断
+      IMAGE_BREAKER_THRESHOLD: ${IMAGE_BREAKER_THRESHOLD:-5}
+
+      # 熔断后冷却秒数：期间直接返回 503
+      IMAGE_BREAKER_COOLDOWN: ${IMAGE_BREAKER_COOLDOWN:-60}
+
+    # 健康检查：每 30 秒请求一次 /health
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5050/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
